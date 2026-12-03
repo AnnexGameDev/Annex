@@ -1,4 +1,5 @@
 ﻿using Annex.Core.Time;
+using Scaffold.Logging;
 
 namespace Annex.Core.Events;
 
@@ -18,10 +19,16 @@ public class GameEvent : IGameEvent
 
     public void Probe()
     {
-        if (_timeService.ElapsedTimeSince(_lastProbe) >= _interval)
+        try
         {
-            _lastProbe = _timeService.Now;
-            _action();
+            if (_timeService.ElapsedTimeSince(_lastProbe) >= _interval)
+            {
+                _lastProbe = _timeService.Now;
+                _action();
+            }
+        } catch (Exception ex)
+        {
+            Log.Error("Failure in game event", ex);
         }
     }
 }
