@@ -16,6 +16,10 @@ public class RGBA
         A = colorData[0];
     }
 
+    public RGBA(RGBA rgba) : this(rgba.R, rgba.G, rgba.B, rgba.A)
+    {
+    }
+
     public RGBA() : this(0, 0, 0) {
 
     }
@@ -111,4 +115,6 @@ public class RGBA
     {
         return $"#{R:X2}{G:X2}{B:X2}";
     }
+
+    public RGBA Clone() => new RGBA(this);
 }
