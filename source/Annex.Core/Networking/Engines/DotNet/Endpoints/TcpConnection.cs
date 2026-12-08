@@ -22,6 +22,8 @@ internal class TcpConnection : Connection
 
         this._incomingData = new byte[this.Socket.ReceiveBufferSize];
         this._unprocessedData = Array.Empty<byte>();
+
+        State = socket.Connected ? ConnectionState.Connected : ConnectionState.Unknown;
     }
 
     internal void ListenForIncomingPackets()
