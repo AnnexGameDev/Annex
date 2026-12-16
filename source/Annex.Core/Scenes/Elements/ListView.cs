@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 
 namespace Annex.Core.Scenes.Elements;
 
-public sealed record SelectIndexChangedEventArgs(int NewIndex, int OldIndex);
+public sealed record ListItemEventArgs(object? SelectedListItem);
 
 public class ListView : Image, IParentElement
 {
@@ -23,13 +23,24 @@ public class ListView : Image, IParentElement
     private bool _isHoveringAnItem;
 
     public int LineHeight { get; set; } = 25;
-    public int SelectedIndex { get; set; }
     public uint FontSize { get; set; } = 11;
     public string Font { get; set; } = "default.ttf";
     public RGBA? SelectedFontColor { get; set; }
     public RGBA? FontColor { get; set; } = KnownColor.Black;
     public bool IsSelectable { get; set; } = true;
     public bool ShowIndexPrefix { get; set; }
+    private int _selectedIndex;
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set => SelectItem(_selectedIndex = value);
+
+    }
+    public object? SelectedItem
+    {
+        get => SelectedIndex >= 0 && SelectedIndex < _children.Count ? _children[SelectedIndex].Item : null;
+        set => SelectedIndex = _children.FindIndex(listItem => listItem.Item == value);
+    }
 
     public string? SelectedItemTextureId
     {
@@ -48,7 +59,7 @@ public class ListView : Image, IParentElement
 
     public bool HasItemSelected => SelectedIndex >= 0 && SelectedIndex < _children.Count;
 
-    public event EventHandler<SelectIndexChangedEventArgs>? OnSelectedIndexChanged;
+    public event EventHandler<ListItemEventArgs>? OnSelectedItemChanged;
 
     public ListView(UIElementCreationArgs? args) : base(args)
     {
@@ -193,26 +204,37 @@ public class ListView : Image, IParentElement
         _isHoveringAnItem = false;
     }
 
-    public void AddItem(string text)
+    public void AddItem(object item)
     {
-        var item = CreateItem(text);
-        _children.Add(item);
+        var listItem = CreateItem(item);
+        _children.Add(listItem);
     }
+
+    public object GetItem(int index) => _children[index].Item;
 
     public void Clear()
     {
         _children.Clear();
     }
 
-    private ListViewItem CreateItem(string text)
+    private ListViewItem CreateItem(object item)
     {
-        var item = new ListViewItem(this, new Vector2f(Size.X, LineHeight), new PrefixedString("", text))
+        var listItem = new ListViewItem(item, this, new Vector2f(Size.X, LineHeight))
         {
             TrySelectItem = OnItemRequestedTrySelectItem,
             KeyPressed = OnKeyPressed,
+            OnScroll = OnScroll,
         };
-        item.SetIndex(_children.Count);
-        return item;
+        listItem.SetIndex(_children.Count);
+        return listItem;
+    }
+
+    private void OnScroll(double delta)
+    {
+        int indexDelta = Math.Sign(delta);
+
+        _topVisibleIndex = Math.Clamp(_topVisibleIndex + indexDelta, 0, _children.Count - _maxVisibleItemsCount);
+        _renderOffset.Set(0, -_topVisibleIndex * LineHeight);
     }
 
     private void OnKeyPressed(KeyboardKey key)
@@ -238,6 +260,16 @@ public class ListView : Image, IParentElement
         }
     }
 
+    public void RemoveItem(object item)
+    {
+        int indexToRemove = _children.FindIndex(listItem => listItem.Item == item);
+        if (indexToRemove < 0)
+            return;
+
+        _children.RemoveAt(indexToRemove);
+        RefreshView();
+    }
+
     private void SelectItem(int index)
     {
         if (index < 0 || index >= _children.Count)
@@ -251,25 +283,18 @@ public class ListView : Image, IParentElement
         }
 
         // Unselect the old item
-        int oldIndex = SelectedIndex;
-        UnselectItem(oldIndex);
+        if (SelectedIndex >= 0 && SelectedIndex < _children.Count)
+        {
+            _children[SelectedIndex].Unselect();
+        }
 
         // Select the new item
-        SelectedIndex = index;
+        _selectedIndex = index;
         var selectedItem = _children[SelectedIndex];
         selectedItem.Select();
 
         // Update the selection background
         RefreshView();
-        _selectionTexture.Position.Set(_children[index].Position);
-        _selectionTexture.RenderSize!.Set(Size.X, LineHeight);
-
-        var args = new SelectIndexChangedEventArgs(SelectedIndex, oldIndex);
-        OnSelectedIndexChanged?.Invoke(this, args);
-    }
-
-    private void RefreshView()
-    {
         if (SelectedIndex > _bottomVisibleIndex)
         {
             _topVisibleIndex = SelectedIndex - (_maxVisibleItemsCount - 1);
@@ -278,44 +303,56 @@ public class ListView : Image, IParentElement
         {
             _topVisibleIndex = SelectedIndex;
         }
-
         _renderOffset.Set(0, -_topVisibleIndex * LineHeight);
+        _selectionTexture.Position.Set(_children[index].Position);
+        _selectionTexture.RenderSize!.Set(Size.X, LineHeight);
+
+        OnSelectedItemChanged?.Invoke(this, new ListItemEventArgs(SelectedItem));
     }
 
-    private void UnselectItem(int index)
+    private void RefreshView()
     {
-        if (index < 0 || index >= _children.Count)
+        for (int i = 0; i < _children.Count; i++)
         {
-            return;
+            var child = _children[i];
+            child.SetIndex(i);
         }
-        var selectedItem = _children[index];
-        selectedItem.Unselect();
-        SelectedIndex = -1;
+    }
+
+    public bool ContainsItem(object item) => _children.Any(listItem => listItem.Item == listItem);
+
+    public void RefreshLabels()
+    {
+        _children.ForEach(listItem => listItem.RefreshLabel());
     }
 
     private class ListViewItem : Label
     {
         public int Index { get; private set; }
         public bool IsSelected { get; private set; }
+        public object Item { get; set; }
 
         public Action<int>? TrySelectItem { get; set; }
         public Action<KeyboardKey>? KeyPressed { get; set; }
+        public Action<double>? OnScroll { get; set; }
         private readonly ListView _parent;
         private readonly PrefixedString _text;
 
-        public ListViewItem(ListView parent, IVector2<float> itemSize, PrefixedString text)
-            : base( 
+        public ListViewItem(object item, ListView parent, IVector2<float> itemSize)
+            : base(
                   new(position: new OffsetVector2f(new OffsetVector2f(parent.Position, parent._renderOffset), new ScalingVector2f(itemSize, 0, 0)), size: itemSize),
                   textOffset: new ScalingVector2f(itemSize, 0, 0.5f),
-                  text: text.Value
+                  text: ""
                 )
         {
+            Item = item;
             HorizontalTextAlignment = HorizontalAlignment.Left;
             VerticalTextAlignment = VerticalAlignment.Middle;
             Font = parent.Font;
             FontSize = parent.FontSize;
             _parent = parent;
-            _text = text;
+            _text = new PrefixedString("", item);
+            RefreshLabel();
         }
 
         internal void SetIndex(int index)
@@ -338,6 +375,12 @@ public class ListView : Image, IParentElement
             var scale = (ScalingVector2f)position.OffsetVector;
             var scaleVector = (Vector2f)scale.ScaleVector;
             scaleVector.Set(0, Index);
+        }
+
+        public override void OnMouseScrollWheelMoved(MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
+        {
+            base.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
+            OnScroll?.Invoke(mouseScrollWheelMovedEvent.Delta);
         }
 
         public override void OnMouseButtonPressed(MouseButtonPressedEvent mouseButtonPressedEvent)
@@ -376,28 +419,41 @@ public class ListView : Image, IParentElement
 
             _parent.OnItemHovered(mouseMovedEvent);
         }
+
+        public void RefreshLabel()
+        {
+            _text.RefreshLabel();
+        }
     }
 
     private class PrefixedString : IShared<string>
     {
-        private string _originalValue;
+        private string _text;
         public string Prefix { get; set; }
+
+        private readonly object _item;
 
         public string Value
         {
-            get => Prefix + _originalValue;
+            get => Prefix + _text;
             set => Set(value);
         }
 
-        public PrefixedString(string prefix, string value)
+        public PrefixedString(string prefix, object item)
         {
             Prefix = prefix;
-            _originalValue = value;
+            _item = item;
+            RefreshLabel();
         }
 
         public void Set(string value)
         {
-            _originalValue = value;
+            _text = value;
+        }
+
+        public void RefreshLabel()
+        {
+            _text = _item.ToString()!;
         }
     }
 }

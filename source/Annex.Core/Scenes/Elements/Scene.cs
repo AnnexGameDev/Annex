@@ -86,6 +86,12 @@ public class Scene : Container, IScene
 
     public virtual void OnMouseMoved(IWindow window, MouseMovedEvent mouseMovedEvent)
     {
+        RefreshHoverElement(mouseMovedEvent);
+        base.OnMouseMoved(mouseMovedEvent);
+    }
+
+    private void RefreshHoverElement(MouseMovedEvent mouseMovedEvent)
+    {
         var newLastMovedElement = GetFirstVisibleElement(mouseMovedEvent.WindowX, mouseMovedEvent.WindowY);
         if (CurrentHoverElement != newLastMovedElement)
         {
@@ -94,15 +100,15 @@ public class Scene : Container, IScene
         }
         CurrentHoverElement = newLastMovedElement;
         CurrentHoverElement?.OnMouseMoved(mouseMovedEvent);
-        base.OnMouseMoved(mouseMovedEvent);
     }
 
     public virtual void OnMouseScrollWheelMoved(IWindow window, MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
     {
         var mousePosition = window.GetMousePosition(KnownCamera.UI);
-        if (CurrentFocusElement?.IsInBounds(mousePosition.X, mousePosition.Y) == true)
+        if (CurrentHoverElement?.IsInBounds(mousePosition.X, mousePosition.Y) == true)
         {
-            CurrentFocusElement?.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
+            CurrentHoverElement?.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
+            RefreshHoverElement(new MouseMovedEvent(window, mousePosition.X, mousePosition.Y));
         }
     }
 
