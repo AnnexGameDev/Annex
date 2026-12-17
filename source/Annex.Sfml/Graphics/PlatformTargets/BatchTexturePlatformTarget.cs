@@ -61,7 +61,7 @@ internal class BatchTexturePlatformTarget : PlatformTarget
             target.Draw(_vertexArray, states);
         }
 
-        private Vector2f[] UpdateRect((int top, int left, int width, int height)? rect)
+        private Vector2f[] UpdateRect(Core.Data.IntRect? rect)
         {
             if (rect == null)
             {
@@ -74,12 +74,12 @@ internal class BatchTexturePlatformTarget : PlatformTarget
             }
             else
             {
-                var r = rect.Value;
+                var r = rect.Value!;
                 return new[] {
-                            new Vector2f(r.left, r.top),
-                            new Vector2f(r.left + r.width, r.top),
-                            new Vector2f(r.left + r.width, r.top + r.height),
-                            new Vector2f(r.left, r.top + r.height)
+                            new Vector2f(r.Left, r.Top),
+                            new Vector2f(r.Left + r.Width, r.Top),
+                            new Vector2f(r.Left + r.Width, r.Top + r.Height),
+                            new Vector2f(r.Left, r.Top + r.Height)
                         };
             }
         }

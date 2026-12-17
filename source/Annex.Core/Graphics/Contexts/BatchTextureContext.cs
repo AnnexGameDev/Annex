@@ -14,7 +14,7 @@ public class BatchTextureContext : DrawContext
     public (float x, float y)[] Positions { get; }
     public (float x, float y)[]? RenderSizes { get; init; }
     public (float x, float y)[]? RenderOffsets { get; init; }
-    public (int top, int left, int width, int height)[]? SourceTextureRects { get; init; }
+    public IntRect[]? SourceTextureRects { get; init; }
     public RGBA[]? RenderColors { get; init; }
     public float[]? Rotations { get; init; } // TODO: Not supported, currently broken
 
@@ -64,7 +64,7 @@ public class BatchTextureContext : DrawContext
         return RenderOffsets[index];
     }
 
-    public virtual (int top, int left, int width, int height)? GetSourceTextureRect(int index)
+    public virtual IntRect? GetSourceTextureRect(int index)
     {
         if (SourceTextureRects == null)
             return null;
