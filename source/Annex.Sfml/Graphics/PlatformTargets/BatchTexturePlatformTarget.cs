@@ -74,7 +74,7 @@ internal class BatchTexturePlatformTarget : PlatformTarget
             }
             else
             {
-                var r = rect.Value!;
+                var r = rect!;
                 return new[] {
                             new Vector2f(r.Left, r.Top),
                             new Vector2f(r.Left + r.Width, r.Top),

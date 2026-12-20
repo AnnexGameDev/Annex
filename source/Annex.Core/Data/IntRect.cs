@@ -3,7 +3,7 @@
 namespace Annex.Core.Data;
 
 [DebuggerDisplay("Top:{Top.Value} Left:{Left.Value} Width:{Width.Value} Height:{Height.Value}")]
-public record struct IntRect
+public class IntRect
 {
     public int Left { get; set; }
     public int Top { get; set; }
