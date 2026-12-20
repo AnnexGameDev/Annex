@@ -116,5 +116,10 @@ public class RGBA
         return $"#{R:X2}{G:X2}{B:X2}";
     }
 
+    public uint ToUInt()
+    {
+        return ((uint)R << 24) | ((uint)G << 16) | ((uint)B << 8) | A;
+    }
+
     public RGBA Clone() => new RGBA(this);
 }
