@@ -67,7 +67,7 @@ internal class SfmlWindow : WindowBase, IWindow, IDisposable
         var defaultCamera = new Camera(KnownCamera.GameWorld, Width, Height)
         {
             Region = new Core.Data.FloatRect(0, 0, 1, 1),
-            Center = new Vector2f(Width / 2, Height / 2),
+            Center = new Vector2f(width / 2, height / 2),
         };
         AddCamera(defaultCamera);
 

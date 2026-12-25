@@ -97,4 +97,14 @@ public class Button : UIElement, IButton
         base.OnMouseMoved(mouseMovedEvent);
         _background.OnMouseMoved(mouseMovedEvent);
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _background.Dispose();
+            _label.Dispose();
+        }
+    }
 }

@@ -19,7 +19,7 @@ public class Image : UIElement, IImage
         set;
     }
 
-    public IUISurface BackgroundSurface
+    public IUISurface? BackgroundSurface
     {
         get;
         set;
@@ -55,5 +55,16 @@ public class Image : UIElement, IImage
     {
         base.OnMouseLeft(mouseMovedEvent);
         _hasMouse = false;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            HoverSurface?.Dispose();
+            FocusSurface?.Dispose();
+            BackgroundSurface?.Dispose();
+        }
     }
 }
