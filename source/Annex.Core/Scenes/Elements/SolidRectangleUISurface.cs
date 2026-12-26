@@ -27,18 +27,29 @@ public class SolidRectangleUISurface : IUISurface
         set => _solidRectangleContext.BorderThickness = value;
     }
 
-    public SolidRectangleUISurface(RGBA color, IUIElement parent) : this(color, KnownColor.Transparent, 0, parent)
-    {
-    }
+    public IVector2<float> Size => _solidRectangleContext.Size;
+    public IVector2<float> Position => _solidRectangleContext.Position;
 
-    public SolidRectangleUISurface(RGBA color, RGBA borderColor, float borderThickness, IUIElement parent)
+    public SolidRectangleUISurface(RGBA color, RGBA borderColor, float borderThickness, IVector2<float> position, IVector2<float> size)
     {
-        _solidRectangleContext = new SolidRectangleContext(color, parent.Position, parent.Size)
+        _solidRectangleContext = new SolidRectangleContext(color, position, size)
         {
             Camera = KnownCamera.UI,
             BorderColor = borderColor,
             BorderThickness = borderThickness
         };
+    }
+
+    public SolidRectangleUISurface(RGBA color, IVector2<float> position, IVector2<float> size) : this(color, KnownColor.Transparent, 0, position, size)
+    {
+    }
+
+    public SolidRectangleUISurface(RGBA color, IUIElement parent) : this(color, parent.Position, parent.Size)
+    {
+    }
+
+    public SolidRectangleUISurface(RGBA color, RGBA borderColor, float borderThickness, IUIElement parent) : this(color, borderColor, borderThickness, parent.Position, parent.Size)
+    {
     }
 
     public void Dispose()

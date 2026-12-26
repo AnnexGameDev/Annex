@@ -1,4 +1,5 @@
-﻿using Annex.Core.Graphics;
+﻿using Annex.Core.Data;
+using Annex.Core.Graphics;
 using Annex.Core.Graphics.Contexts;
 using Annex.Core.Graphics.Windows;
 
@@ -14,13 +15,20 @@ public class TextureUISurface : IUISurface
         set => _textureContext.TextureId = value;
     }
 
-    public TextureUISurface(string textureId, IUIElement parent)
+    public IVector2<float> Size => _textureContext.RenderSize!;
+    public IVector2<float> Position => _textureContext.Position;
+
+    public TextureUISurface(string textureId, IVector2<float> position, IVector2<float> size)
     {
-        _textureContext = new TextureContext(textureId, parent.Position)
+        _textureContext = new TextureContext(textureId, position)
         {
-            RenderSize = parent.Size,
+            RenderSize = size,
             Camera = KnownCamera.UI
         };
+    }
+
+    public TextureUISurface(string textureId, IUIElement parent) : this(textureId, parent.Position, parent.Size)
+    {
     }
 
     public void Dispose()

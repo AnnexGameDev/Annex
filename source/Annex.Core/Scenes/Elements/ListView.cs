@@ -1,459 +1,278 @@
 ﻿using Annex.Core.Data;
 using Annex.Core.Graphics;
-using Annex.Core.Graphics.Contexts;
 using Annex.Core.Graphics.Windows;
-using Annex.Core.Input;
 using Annex.Core.Input.InputEvents;
-using System.Runtime.CompilerServices;
 
 namespace Annex.Core.Scenes.Elements;
 
 public sealed record ListItemEventArgs(object? SelectedListItem);
 
-public class ListView : Image, IParentElement
+public class ListView : Image
 {
-    public IEnumerable<IUIElement> Children => _children;
     private readonly List<ListViewItem> _children = new();
 
-    private readonly TextureContext _selectionTexture;
-    private readonly TextureContext _hoverItemTexture;
-    private IVector2<float> _renderOffset = new Vector2f();
+    public int ItemHeight { get; set; } = 25;
 
     private int _topVisibleIndex;
-    private bool _isHoveringAnItem;
-
-    public int LineHeight { get; set; } = 25;
-    public uint FontSize { get; set; } = 11;
-    public string Font { get; set; } = "default.ttf";
-    public RGBA? SelectedFontColor { get; set; }
-    public RGBA? FontColor { get; set; } = KnownColor.Black;
-    public bool IsSelectable { get; set; } = true;
-    public bool ShowIndexPrefix { get; set; }
-    private int _selectedIndex;
-    public int SelectedIndex
-    {
-        get => _selectedIndex;
-        set => SelectItem(_selectedIndex = value);
-
-    }
-    public object? SelectedItem
-    {
-        get => SelectedIndex >= 0 && SelectedIndex < _children.Count ? _children[SelectedIndex].Item : null;
-        set => SelectedIndex = _children.FindIndex(listItem => listItem.Item == value);
-    }
-
-    public string? SelectedItemTextureId
-    {
-        get => _selectionTexture.TextureId;
-        set => _selectionTexture.TextureId = value ?? string.Empty;
-    }
-
-    public string HoverItemTextureId
-    {
-        get => _hoverItemTexture.TextureId;
-        set => _hoverItemTexture.TextureId = value;
-    }
-
     private int _bottomVisibleIndex => _topVisibleIndex + _maxVisibleItemsCount - 1;
-    private int _maxVisibleItemsCount => Math.Min((int)(Size.Y / LineHeight), _children.Count);
+    private int _maxVisibleItemsCount => Math.Min((int)(Size.Y / ItemHeight), _children.Count);
 
-    public bool HasItemSelected => SelectedIndex >= 0 && SelectedIndex < _children.Count;
+    public IUISurface? ItemHoverSurface { get; set; }
+    public IUISurface? ItemSelectionSurface { get; set; }
 
     public event EventHandler<ListItemEventArgs>? OnSelectedItemChanged;
 
+    public object? SelectedItem
+    {
+        get => field;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            OnSelectedItemChanged?.Invoke(this, new ListItemEventArgs(field));
+            RefreshVisibleItemBounds();
+        }
+    }
+
+    private int _selectedIndex = -1;
+    public int SelectedIndex
+    {
+        get => _selectedIndex; 
+        set => SelectIndex(value);
+    }
+    public string? Font { get; set; } = "default.ttf";
+    public uint FontSize { get; set; } = 14;
+    public RGBA FontColor { get; set; } = KnownColor.Black;
+    public RGBA? FontHoverColor { get; set; }
+    public RGBA? FontSelectedColor { get; set; }
+
     public ListView(UIElementCreationArgs? args) : base(args)
     {
-        _selectionTexture = new TextureContext(string.Empty)
-        {
-            RenderSize = new Vector2f(),
-            Camera = KnownCamera.UI
-        };
-        _hoverItemTexture = new TextureContext(string.Empty)
-        {
-            RenderSize = new Vector2f(),
-            Camera = KnownCamera.UI
-        };
-    }
-
-    public T GetElement<T>([CallerMemberName] string elementId = "") where T : class, IUIElement
-    {
-        return GetElementById<T>(elementId) ?? throw new UIElementNotFoundException(elementId);
-    }
-
-    public IUIElement? GetElementById(string id)
-    {
-        if (ElementID == id)
-        {
-            return this;
-        }
-
-        for (int i = 0; i < _children.Count; i++)
-        {
-            var child = _children[i];
-            if (child.ElementID == id)
-            {
-                return child;
-            }
-
-            if (child is IParentElement childParent)
-            {
-                var foundElement = childParent.GetElementById(id);
-                if (foundElement != null)
-                {
-                    return foundElement;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    public IUIElement? GetFirstVisibleElement(float x, float y)
-    {
-        if (!IsInBounds(x, y))
-            return null;
-
-        for (int i = _children.Count - 1; i >= 0; i--)
-        {
-            var child = _children[i];
-
-            if (!child.Visible)
-            {
-                continue;
-            }
-
-            // Do we hit a sub-child element?
-            if (child is IParentElement childParent)
-            {
-                if (childParent.GetFirstVisibleElement(x, y) is IUIElement hitChild)
-                {
-                    return hitChild;
-                }
-            }
-            else
-            {
-                if (child.IsInBounds(x, y))
-                {
-                    return child;
-                }
-            }
-        }
-
-        // Otherwise, return oursevles.
-        return this;
-    }
-
-    public T? GetElementById<T>(string id) where T : class, IUIElement
-    {
-        return GetElementById(id) as T;
     }
 
     protected override void DrawInternal(IWindow window, long timeDelta)
     {
         base.DrawInternal(window, timeDelta);
 
-        Debug.Assert(LineHeight != 0, "LineHeight for listview is zero");
-
-        if (HasItemSelected)
+        ForEachVisible((child, i) =>
         {
-            window.Draw(_selectionTexture);
-        }
+            if (child.IsSelected && ItemSelectionSurface is { } selectionSurface)
+            {
+                selectionSurface.Size.Set(child.Size);
+                selectionSurface.Position.Set(child.Position);
+                selectionSurface.DrawOn(window, timeDelta);
 
-        if (_isHoveringAnItem && IsSelectable)
-        {
-            window.Draw(_hoverItemTexture);
-        }
-
-        for (int i = _topVisibleIndex; i <= _bottomVisibleIndex; i++)
-        {
-            var child = _children[i];
+            }
+            else if (child.IsHovered && ItemHoverSurface is { } hoverSurface)
+            {
+                hoverSurface.Size.Set(child.Size);
+                hoverSurface.Position.Set(child.Position);
+                hoverSurface.DrawOn(window, timeDelta);
+            }
+            child.UpdateDimensions(Position.X, Position.Y + ItemHeight * (i - _topVisibleIndex), Size.X, ItemHeight);
             child.DrawOn(window, timeDelta);
-        }
+        });
     }
 
-    public override void OnKeyboardKeyPressed(KeyboardKeyPressedEvent keyboardKeyPressedEvent)
+    public int IndexOf(object? item) => _children.FindIndex(child => child.Item.Equals(item));
+
+    public void AddItem(object item, IUIElement visualElement)
     {
-        base.OnKeyboardKeyPressed(keyboardKeyPressedEvent);
-        OnKeyPressed(keyboardKeyPressedEvent.Key);
+        var child = new ListViewItem(item, visualElement);
+        child.UpdateDimensions(Position.X, Position.Y + ItemHeight * _children.Count, ItemHeight, Size.X);
+        _children.Add(child);
+        RefreshVisibleItemBounds();
     }
 
-    private void OnItemHovered(MouseMovedEvent mouseMovedEvent)
+    public void RemoveItem(object item)
     {
-        float y = mouseMovedEvent.WindowY - Position.Y;
-        int hoveredIndex = _topVisibleIndex + (int)(y / LineHeight);
+        int indexToRemove = _children.FindIndex(child => child.Item == item);
+        if (indexToRemove < 0)
+            return;
 
-        if (hoveredIndex >= 0 && hoveredIndex < _children.Count)
+        _children.RemoveAt(indexToRemove);
+        RefreshVisibleItemBounds();
+    }
+
+    public void Clear()
+    {
+        foreach (var child in _children)
         {
-            _isHoveringAnItem = true;
-            _hoverItemTexture.Position.Set(Position.X, Position.Y + hoveredIndex * LineHeight);
-            _hoverItemTexture.RenderSize!.Set(Size.X, LineHeight);
+            child.Dispose();
         }
+        _children.Clear();
     }
 
     public override void OnMouseMoved(MouseMovedEvent mouseMovedEvent)
     {
         base.OnMouseMoved(mouseMovedEvent);
+        ForEachVisible((child, index) => child.OnMouseMoved(mouseMovedEvent));
+    }
 
-        // If this UI element is hovered, then we're not hovering an item.
-        _isHoveringAnItem = false;
+    private void ForEachVisible(Action<ListViewItem, int> action)
+    {
+        for (int i = _topVisibleIndex; i <= _bottomVisibleIndex; i++)
+        {
+            if (i >= _children.Count)
+            {
+                int x = 0;
+            }
+            action(_children[i], i);
+        }
     }
 
     public override void OnMouseLeft(MouseMovedEvent mouseMovedEvent)
     {
         base.OnMouseLeft(mouseMovedEvent);
-        _isHoveringAnItem = false;
+        ForEachVisible((child, index) => child.OnMouseLeft(mouseMovedEvent));
     }
 
-    public void AddItem(object item)
+    public override void OnMouseButtonPressed(MouseButtonPressedEvent mouseButtonPressedEvent)
     {
-        var listItem = CreateItem(item);
-        _children.Add(listItem);
-    }
-
-    public object GetItem(int index) => _children[index].Item;
-
-    public void Clear()
-    {
-        _children.Clear();
-    }
-
-    private ListViewItem CreateItem(object item)
-    {
-        var listItem = new ListViewItem(item, this, new Vector2f(Size.X, LineHeight))
+        base.OnMouseButtonPressed(mouseButtonPressedEvent);
+        ForEachVisible((child, index) =>
         {
-            TrySelectItem = OnItemRequestedTrySelectItem,
-            KeyPressed = OnKeyPressed,
-            OnScroll = OnScroll,
-        };
-        listItem.SetIndex(_children.Count);
-        return listItem;
+            child.OnMouseButtonPressed(mouseButtonPressedEvent);
+            if (child.IsSelected)
+            {
+                SelectedIndex = index;
+            }
+        });
     }
 
-    private void OnScroll(double delta)
+    public override void OnMouseScrollWheelMoved(MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
     {
-        int indexDelta = Math.Sign(delta);
+        base.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
 
+        int indexDelta = -Math.Sign(mouseScrollWheelMovedEvent.Delta);
         _topVisibleIndex = Math.Clamp(_topVisibleIndex + indexDelta, 0, _children.Count - _maxVisibleItemsCount);
-        _renderOffset.Set(0, -_topVisibleIndex * LineHeight);
     }
 
-    private void OnKeyPressed(KeyboardKey key)
+    public override void OnKeyboardKeyPressed(KeyboardKeyPressedEvent keyboardKeyPressedEvent)
     {
-        int offset = key switch
+        base.OnKeyboardKeyPressed(keyboardKeyPressedEvent);
+
+        if (SelectedIndex < 0 || SelectedIndex >= _children.Count)
+            return;
+
+        int offset = keyboardKeyPressedEvent.Key switch
         {
-            KeyboardKey.Up => -1,
-            KeyboardKey.Down => 1,
-            _ => 0
+            Input.KeyboardKey.Up => -1,
+            _ => 1
         };
 
-        if (offset != 0)
-        {
-            SelectItem(SelectedIndex + offset);
-        }
+        SelectIndex(Math.Clamp(SelectedIndex + offset, 0, _children.Count - 1));
     }
 
-    private void OnItemRequestedTrySelectItem(int requestedSelectionIndex)
+    private void SelectIndex(int index)
     {
-        if (IsSelectable)
-        {
-            SelectItem(requestedSelectionIndex);
-        }
-    }
-
-    public void RemoveItem(object item)
-    {
-        int indexToRemove = _children.FindIndex(listItem => listItem.Item == item);
-        if (indexToRemove < 0)
+        if (_selectedIndex == index)
             return;
 
-        _children.RemoveAt(indexToRemove);
-        RefreshView();
-    }
+        if (_selectedIndex >= 0 && _selectedIndex < _children.Count)
+            _children[_selectedIndex].VisuallyUnselect();
 
-    private void SelectItem(int index)
-    {
-        if (index < 0 || index >= _children.Count)
-        {
-            return;
-        }
-
-        if (!IsSelectable)
-        {
-            return;
-        }
-
-        // Unselect the old item
-        if (SelectedIndex >= 0 && SelectedIndex < _children.Count)
-        {
-            _children[SelectedIndex].Unselect();
-        }
-
-        // Select the new item
         _selectedIndex = index;
-        var selectedItem = _children[SelectedIndex];
-        selectedItem.Select();
+        if (_selectedIndex >= 0 && _selectedIndex < _children.Count)
+        {
+            var child = _children[_selectedIndex];
+            child.VisuallySelect();
+            SelectedItem = child.Item;
+        }
+        else
+        {
+            SelectedItem = null;
+        }
+    }
 
-        // Update the selection background
-        RefreshView();
+    private void RefreshVisibleItemBounds()
+    {
         if (SelectedIndex > _bottomVisibleIndex)
         {
             _topVisibleIndex = SelectedIndex - (_maxVisibleItemsCount - 1);
         }
-        if (SelectedIndex < _topVisibleIndex)
+        if (SelectedIndex < _topVisibleIndex && SelectedIndex >= 0)
         {
             _topVisibleIndex = SelectedIndex;
         }
-        _renderOffset.Set(0, -_topVisibleIndex * LineHeight);
-        _selectionTexture.Position.Set(_children[index].Position);
-        _selectionTexture.RenderSize!.Set(Size.X, LineHeight);
+    }
+}
 
-        OnSelectedItemChanged?.Invoke(this, new ListItemEventArgs(SelectedItem));
+internal class ListViewItem : IDrawable
+{
+    private readonly IUIElement _element;
+    public object Item { get; private set; }
+    public bool IsHovered { get; private set; }
+    public bool IsSelected { get; private set; }
+
+    public IVector2<float> Size => _element.Size;
+    public IVector2<float> Position => _element.Position;
+
+    public ListViewItem(object item, IUIElement element)
+    {
+        Item = item;
+        _element = element;
     }
 
-    private void RefreshView()
+    public void UpdateDimensions(float x, float y, float width, float height)
     {
-        for (int i = 0; i < _children.Count; i++)
-        {
-            var child = _children[i];
-            child.SetIndex(i);
-        }
+        _element.Position.Set(x, y);
+        _element.Size.Set(width, height);
     }
 
-    public bool ContainsItem(object item) => _children.Any(listItem => listItem.Item == listItem);
+    public bool IsInBounds(float x, float y) => _element.IsInBounds(x, y);
 
-    public void RefreshLabels()
+    public void DrawOn(IWindow window, long timeDelta)
     {
-        _children.ForEach(listItem => listItem.RefreshLabel());
+        _element.DrawOn(window, timeDelta);
     }
 
-    private class ListViewItem : Label
+    public void Dispose()
     {
-        public int Index { get; private set; }
-        public bool IsSelected { get; private set; }
-        public object Item { get; set; }
+        _element.Dispose();
+    }
 
-        public Action<int>? TrySelectItem { get; set; }
-        public Action<KeyboardKey>? KeyPressed { get; set; }
-        public Action<double>? OnScroll { get; set; }
-        private readonly ListView _parent;
-        private readonly PrefixedString _text;
-
-        public ListViewItem(object item, ListView parent, IVector2<float> itemSize)
-            : base(
-                  new(position: new OffsetVector2f(new OffsetVector2f(parent.Position, parent._renderOffset), new ScalingVector2f(itemSize, 0, 0)), size: itemSize),
-                  textOffset: new ScalingVector2f(itemSize, 0, 0.5f),
-                  text: ""
-                )
+    public void OnMouseButtonPressed(MouseButtonPressedEvent mouseButtonPressedEvent)
+    {
+        if (_element.IsInBounds(mouseButtonPressedEvent.WindowX, mouseButtonPressedEvent.WindowY))
         {
-            Item = item;
-            HorizontalTextAlignment = HorizontalAlignment.Left;
-            VerticalTextAlignment = VerticalAlignment.Middle;
-            Font = parent.Font;
-            FontSize = parent.FontSize;
-            _parent = parent;
-            _text = new PrefixedString("", item);
-            RefreshLabel();
-        }
-
-        internal void SetIndex(int index)
-        {
-            Index = index;
-            RefreshView();
-        }
-
-        private void RefreshView()
-        {
-            RefreshPosition();
-            FontColor = (IsSelected ? _parent.SelectedFontColor : _parent.FontColor) ?? KnownColor.Black;
-            _text.Prefix = _parent.ShowIndexPrefix ? $"{Index}: " : string.Empty;
-        }
-
-        private void RefreshPosition()
-        {
-            // This is BAD. But unless we can set a field for the position of the class, it's impossible.
-            var position = (OffsetVector2f)Position;
-            var scale = (ScalingVector2f)position.OffsetVector;
-            var scaleVector = (Vector2f)scale.ScaleVector;
-            scaleVector.Set(0, Index);
-        }
-
-        public override void OnMouseScrollWheelMoved(MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
-        {
-            base.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
-            OnScroll?.Invoke(mouseScrollWheelMovedEvent.Delta);
-        }
-
-        public override void OnMouseButtonPressed(MouseButtonPressedEvent mouseButtonPressedEvent)
-        {
-            base.OnMouseButtonPressed(mouseButtonPressedEvent);
-            TrySelectItem?.Invoke(Index);
-        }
-
-        public override void OnKeyboardKeyPressed(KeyboardKeyPressedEvent keyboardKeyPressedEvent)
-        {
-            base.OnKeyboardKeyPressed(keyboardKeyPressedEvent);
-            KeyPressed?.Invoke(keyboardKeyPressedEvent.Key);
-        }
-
-        internal void Unselect()
-        {
-            IsSelected = false;
-            RefreshView();
-        }
-
-        protected override void DrawInternal(IWindow window, long timeDelta)
-        {
-            Text = _text.Value;
-            base.DrawInternal(window, timeDelta);
-        }
-
-        internal void Select()
-        {
-            IsSelected = true;
-            RefreshView();
-        }
-
-        public override void OnMouseMoved(MouseMovedEvent mouseMovedEvent)
-        {
-            base.OnMouseMoved(mouseMovedEvent);
-
-            _parent.OnItemHovered(mouseMovedEvent);
-        }
-
-        public void RefreshLabel()
-        {
-            _text.RefreshLabel();
+            VisuallySelect();
+            _element.OnMouseButtonPressed(mouseButtonPressedEvent);
         }
     }
 
-    private class PrefixedString : IShared<string>
+    public void OnMouseMoved(MouseMovedEvent mouseMovedEvent)
     {
-        private string _text;
-        public string Prefix { get; set; }
-
-        private readonly object _item;
-
-        public string Value
+        bool wasHovered = IsHovered;
+        IsHovered = _element.IsInBounds(mouseMovedEvent.WindowX, mouseMovedEvent.WindowY);
+        if (!wasHovered && IsHovered)
         {
-            get => Prefix + _text;
-            set => Set(value);
-        }
-
-        public PrefixedString(string prefix, object item)
+            _element.OnMouseEntered(mouseMovedEvent);
+        } else if (wasHovered && !IsHovered)
         {
-            Prefix = prefix;
-            _item = item;
-            RefreshLabel();
+            _element.OnMouseLeft(mouseMovedEvent);
         }
-
-        public void Set(string value)
         {
-            _text = value;
+            _element.OnMouseMoved(mouseMovedEvent);
         }
+    }
 
-        public void RefreshLabel()
-        {
-            _text = _item.ToString()!;
-        }
+    public void OnMouseLeft(MouseMovedEvent mouseMovedEvent)
+    {
+        _element.OnMouseLeft(mouseMovedEvent);
+        IsHovered = _element.IsInBounds(mouseMovedEvent.WindowX, mouseMovedEvent.WindowY);
+    }
+
+    public void VisuallyUnselect()
+    {
+        IsSelected = false;
+        _element.OnLostFocus();
+    }
+
+    public void VisuallySelect()
+    {
+        IsSelected = true;
+        _element.OnGainedFocus();
     }
 }

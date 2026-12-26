@@ -171,29 +171,34 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
 
     private void SetListView(ListView listview, XElement element, Styles styles)
     {
-        if (GetIntAttribute("line-height", element, styles) is int lineHeight)
+        if (GetIntAttribute("item-height", element, styles) is int lineHeight)
         {
-            listview.LineHeight = lineHeight;
+            listview.ItemHeight = lineHeight;
+        }
+
+        if (GetStringAttribute("hover-item-color", element, styles) is string hoverItemColor)
+        {
+            listview.ItemHoverSurface = new SolidRectangleUISurface(RGBA.Parse(hoverItemColor), new Vector2f(), new Vector2f());
         }
 
         if (GetStringAttribute("hover-item-texture", element, styles) is string hoverItemTexture)
         {
-            listview.HoverItemTextureId = hoverItemTexture;
+            listview.ItemHoverSurface = new TextureUISurface(hoverItemTexture, new Vector2f(), new Vector2f());
+        }
+
+        if (GetStringAttribute("selected-item-color", element, styles) is string selectedItemColor)
+        {
+            listview.ItemSelectionSurface = new SolidRectangleUISurface(RGBA.Parse(selectedItemColor), new Vector2f(), new Vector2f());
         }
 
         if (GetStringAttribute("selected-item-texture", element, styles) is string selectedItemTexture)
         {
-            listview.SelectedItemTextureId = selectedItemTexture;
+            listview.ItemSelectionSurface = new TextureUISurface(selectedItemTexture, new Vector2f(), new Vector2f());
         }
 
-        if (GetStringAttribute("font-color", element, styles) is string fontColor)
+        if (GetStringAttribute("font", element, styles) is string font)
         {
-            listview.FontColor = RGBA.Parse(fontColor);
-        }
-
-        if (GetStringAttribute("selected-font-color", element, styles) is string selectedFontColor)
-        {
-            listview.SelectedFontColor = RGBA.Parse(selectedFontColor);
+            listview.Font = font;
         }
 
         if (GetStringAttribute("font-size", element, styles) is string fontSize)
@@ -201,14 +206,19 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
             listview.FontSize = uint.Parse(fontSize);
         }
 
-        if (GetBoolAttribute("selectable", element, styles) is bool selectable)
+        if (GetStringAttribute("font-color", element, styles) is string fontColor)
         {
-            listview.IsSelectable = selectable;
+            listview.FontColor = RGBA.Parse(fontColor);
         }
 
-        if (GetBoolAttribute("show-index-prefix", element, styles) is bool showIndexPrefix)
+        if (GetStringAttribute("font-hover-color", element, styles) is string fontHoverColor)
         {
-            listview.ShowIndexPrefix = showIndexPrefix;
+            listview.FontHoverColor = RGBA.Parse(fontHoverColor);
+        }
+
+        if (GetStringAttribute("font-selected-color", element, styles) is string fontSelectedColor)
+        {
+            listview.FontSelectedColor = RGBA.Parse(fontSelectedColor);
         }
     }
 
