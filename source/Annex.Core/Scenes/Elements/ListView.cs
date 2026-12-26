@@ -38,7 +38,7 @@ public class ListView : Image
     private int _selectedIndex = -1;
     public int SelectedIndex
     {
-        get => _selectedIndex; 
+        get => _selectedIndex;
         set => SelectIndex(value);
     }
     public string? Font { get; set; } = "default.ttf";
@@ -47,8 +47,19 @@ public class ListView : Image
     public RGBA? FontHoverColor { get; set; }
     public RGBA? FontSelectedColor { get; set; }
 
+    private SolidRectangleUISurface _gripper;
+    private bool _gripping;
+
+    public RGBA GripperColor
+    {
+        get => _gripper.FillColor;
+        set => _gripper.FillColor.Set(value);
+    }
+
     public ListView(UIElementCreationArgs? args) : base(args)
     {
+        var gripperSize = new Vector2f(20, 0);
+        _gripper = new SolidRectangleUISurface(new RGBA(255, 255, 255, 150), new Vector2f(Position.X + Size.X - gripperSize.X, 0), gripperSize);
     }
 
     protected override void DrawInternal(IWindow window, long timeDelta)
@@ -70,9 +81,12 @@ public class ListView : Image
                 hoverSurface.Position.Set(child.Position);
                 hoverSurface.DrawOn(window, timeDelta);
             }
-            child.UpdateDimensions(Position.X, Position.Y + ItemHeight * (i - _topVisibleIndex), Size.X, ItemHeight);
+            child.UpdateDimensions(Position.X, Position.Y + ItemHeight * (i - _topVisibleIndex), Size.X - _gripper.Size.X, ItemHeight);
             child.DrawOn(window, timeDelta);
         });
+
+        _gripper.Position.Set(_gripper.Position.X, Position.Y + (_topVisibleIndex / ((float)_children.Count - _maxVisibleItemsCount)) * (Size.Y - _gripper.Size.Y));
+        _gripper.DrawOn(window, timeDelta);
     }
 
     public int IndexOf(object? item) => _children.FindIndex(child => child.Item.Equals(item));
@@ -80,7 +94,6 @@ public class ListView : Image
     public void AddItem(object item, IUIElement visualElement)
     {
         var child = new ListViewItem(item, visualElement);
-        child.UpdateDimensions(Position.X, Position.Y + ItemHeight * _children.Count, ItemHeight, Size.X);
         _children.Add(child);
         RefreshVisibleItemBounds();
     }
@@ -108,16 +121,13 @@ public class ListView : Image
     {
         base.OnMouseMoved(mouseMovedEvent);
         ForEachVisible((child, index) => child.OnMouseMoved(mouseMovedEvent));
+        TryAndGrip(mouseMovedEvent.WindowY);
     }
 
     private void ForEachVisible(Action<ListViewItem, int> action)
     {
         for (int i = _topVisibleIndex; i <= _bottomVisibleIndex; i++)
         {
-            if (i >= _children.Count)
-            {
-                int x = 0;
-            }
             action(_children[i], i);
         }
     }
@@ -126,6 +136,9 @@ public class ListView : Image
     {
         base.OnMouseLeft(mouseMovedEvent);
         ForEachVisible((child, index) => child.OnMouseLeft(mouseMovedEvent));
+
+        _gripping = false;
+        TryAndGrip(mouseMovedEvent.WindowY);
     }
 
     public override void OnMouseButtonPressed(MouseButtonPressedEvent mouseButtonPressedEvent)
@@ -139,6 +152,30 @@ public class ListView : Image
                 SelectedIndex = index;
             }
         });
+
+        if (mouseButtonPressedEvent.Button == Input.MouseButton.Left && mouseButtonPressedEvent.WindowX > _gripper.Position.X)
+        {
+            _gripping = true;
+            TryAndGrip(mouseButtonPressedEvent.WindowY);
+        }
+    }
+
+    public override void OnMouseButtonReleased(MouseButtonReleasedEvent mouseButtonReleasedEvent)
+    {
+        base.OnMouseButtonReleased(mouseButtonReleasedEvent);
+
+        if (_gripping && mouseButtonReleasedEvent.Button == Input.MouseButton.Left)
+        {
+            _gripping = false;
+        }
+    }
+
+    private void TryAndGrip(float windowY)
+    {
+        if (!_gripping)
+            return;
+        float percentage = (windowY - Position.Y) / Size.Y;
+        _topVisibleIndex = Math.Clamp((int)(percentage * _children.Count), 0, _children.Count - _maxVisibleItemsCount);
     }
 
     public override void OnMouseScrollWheelMoved(MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
@@ -196,6 +233,8 @@ public class ListView : Image
         {
             _topVisibleIndex = SelectedIndex;
         }
+
+        _gripper.Size.Set(_gripper.Size.X, Math.Max(5, Size.Y * _maxVisibleItemsCount / _children.Count));
     }
 }
 
@@ -249,7 +288,8 @@ internal class ListViewItem : IDrawable
         if (!wasHovered && IsHovered)
         {
             _element.OnMouseEntered(mouseMovedEvent);
-        } else if (wasHovered && !IsHovered)
+        }
+        else if (wasHovered && !IsHovered)
         {
             _element.OnMouseLeft(mouseMovedEvent);
         }

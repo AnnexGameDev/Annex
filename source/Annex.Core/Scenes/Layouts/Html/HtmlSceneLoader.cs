@@ -220,6 +220,11 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
         {
             listview.FontSelectedColor = RGBA.Parse(fontSelectedColor);
         }
+
+        if (GetStringAttribute("gripper-color", element, styles) is string gripperColor)
+        {
+            listview.GripperColor = RGBA.Parse(gripperColor);
+        }
     }
 
     private void SetPasswordBox(IPasswordBox pb, XElement element, Styles styles)
