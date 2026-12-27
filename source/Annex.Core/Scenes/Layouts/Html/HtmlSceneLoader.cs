@@ -25,7 +25,7 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
 
         var document = GetDocumentRoot(assetId, htmlScenes);
         var styles = new Styles(document);
-        if (GetSceneElement(document) is not XElement scene)
+        if (GetElement(document, "scene") is not XElement scene)
         {
             Log.Warning($"Failed to retrieve scene from asset: '{assetId}'");
             return;
@@ -35,6 +35,15 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
         SetElementId(sceneInstance, scene, styles);
 
         ProcessChildren(sceneInstance, scene, styles, sceneInstance.GetType());
+    }
+
+    public void LoadInto(string layoutData, IAddableParentElement parent)
+    {
+        var document = CreateXElement(layoutData);
+        var styles = new Styles(document);
+        var element = GetElement(document, "element");
+
+        ProcessChildren(parent, element!, styles, parent.GetType());
     }
 
     public void RefreshUI(IScene scene)
@@ -62,11 +71,11 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
         }
     }
 
-    private void ProcessChildren(IAddableParentElement parentInstance, XElement parentElement, Styles styles, Type sceneType)
+    private void ProcessChildren(IAddableParentElement parentInstance, XElement parentElement, Styles styles, Type parentType)
     {
         foreach (var childElement in parentElement.Elements())
         {
-            if (!TryCreateInstance(parentInstance, childElement, styles, sceneType, out var childInstance))
+            if (!TryCreateInstance(parentInstance, childElement, styles, parentType, out var childInstance))
             {
                 continue;
             }
@@ -76,12 +85,12 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
 
             if (childInstance is IAddableParentElement subParentInstance)
             {
-                ProcessChildren(subParentInstance, childElement, styles, sceneType);
+                ProcessChildren(subParentInstance, childElement, styles, parentType);
             }
         }
     }
 
-    private bool TryCreateInstance(IUIElement parent, XElement element, Styles styles, Type sceneType, out IUIElement uiElement)
+    private bool TryCreateInstance(IUIElement parent, XElement element, Styles styles, Type parentType, out IUIElement uiElement)
     {
         string? typeNameToInstantiate = element.Name.ToString();
         typeNameToInstantiate = typeNameToInstantiate switch
@@ -108,7 +117,7 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
         using var containerScope = _container.CreateScope();
         containerScope.Register<UIElementCreationArgs?>(() => args);
 
-        if (_uiElementTypeResolverService.ResolveType(typeNameToInstantiate, sceneType) is Type type)
+        if (_uiElementTypeResolverService.ResolveType(typeNameToInstantiate, parentType) is Type type)
         {
             uiElement = containerScope.Resolve(type) as IUIElement;
             return true;
@@ -117,22 +126,25 @@ internal class HtmlSceneLoader : IHtmlSceneLoader
         return false;
     }
 
-    private XElement? GetSceneElement(XElement document)
+    private XElement? GetElement(XElement document, string name)
     {
-        var sceneNodes = document.Elements("scene");
+        var sceneNodes = document.Elements(name);
         return sceneNodes.FirstOrDefault();
     }
 
     private XElement GetDocumentRoot(string assetId, IAssetStore htmlScenes)
     {
         string sceneData = (string)htmlScenes.GetUntyped(assetId);
+        return CreateXElement(sceneData);
+    }
 
+    private XElement CreateXElement(string layoutData)
+    {
         // XDocument requires a root element, so inject one manually for safety.
-        string fakeRoot = $"<root>{sceneData}</root>";
+        string fakeRoot = $"<root>{layoutData}</root>";
 
         return XDocument.Parse(fakeRoot).Element("root")!;
     }
-
 
     #region Process Elements
 

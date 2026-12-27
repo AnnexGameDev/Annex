@@ -110,11 +110,13 @@ public class ListView : Image
 
     public void Clear()
     {
-        foreach (var child in _children)
+        for (int i = 0; i < _children.Count; i++)
         {
-            child.Dispose();
+            _children[i].Dispose();
         }
         _children.Clear();
+        SelectedIndex = -1;
+        _topVisibleIndex = 0;
     }
 
     public override void OnMouseMoved(MouseMovedEvent mouseMovedEvent)
@@ -126,7 +128,7 @@ public class ListView : Image
 
     private void ForEachVisible(Action<ListViewItem, int> action)
     {
-        for (int i = _topVisibleIndex; i <= _bottomVisibleIndex; i++)
+        for (int i = _topVisibleIndex; i <= _bottomVisibleIndex && i < _children.Count; i++)
         {
             action(_children[i], i);
         }
@@ -181,6 +183,8 @@ public class ListView : Image
     public override void OnMouseScrollWheelMoved(MouseScrollWheelMovedEvent mouseScrollWheelMovedEvent)
     {
         base.OnMouseScrollWheelMoved(mouseScrollWheelMovedEvent);
+
+        mouseScrollWheelMovedEvent.Handled = true;
 
         int indexDelta = -Math.Sign(mouseScrollWheelMovedEvent.Delta);
         _topVisibleIndex = Math.Clamp(_topVisibleIndex + indexDelta, 0, _children.Count - _maxVisibleItemsCount);
